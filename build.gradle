@@ -3,6 +3,7 @@ plugins {
     id 'fabric-loom' version '1.14-SNAPSHOT' apply false
     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
     id 'net.neoforged.moddev' version '2.0.123' apply false
+    id 'com.gradleup.shadow' version '8.3.7' apply false
 }
 
 tasks.configureEach { task ->
@@ -10,3 +11,9 @@ tasks.configureEach { task ->
         task.duplicatesStrategy = DuplicatesStrategy.INCLUDE
     }
 }
+
+// --- loader attribute定義 ---
+ext.loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
+
+// --- bundleスクリプト読み込み ---
+apply from: 'bundle.gradle'

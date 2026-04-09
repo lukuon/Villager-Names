@@ -1,0 +1,201 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
+buildscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath('com.gradleup.shadow:shadow-gradle-plugin:8.3.7')
+    }
+}
+
+apply plugin: 'com.gradleup.shadow'
+apply plugin: 'java'
+
+def jarTaskExtraction = { TaskProvider<Jar> taskProvider ->
+    taskProvider.map {
+        zipTree(it.archiveFile.get().asFile)
+    }
+}
+
+def defaultRelocation = { String targetLoader, Project targetProject, String jarTaskName ->
+    return { /*ShadowJar*/ it ->
+        it.with {
+            def targetJar = targetProject.tasks.named(jarTaskName) as TaskProvider<Jar>
+            dependsOn(targetJar)
+            archiveClassifier.set("${targetLoader}-relocated")
+
+            from { jarTaskExtraction(targetJar) }
+
+            def mod_package_pair = ["${project.group}.${mod_id}", "${project.group}.${mod_id}_common_${targetLoader}"]
+            relocate(*mod_package_pair)
+            def collective_package_pair = ["${project.group}.collective", "${project.group}.collective_common_${targetLoader}"]
+            relocate(*collective_package_pair)
+            def mixins_json_pair = [/([^\s]+(?<!_${targetLoader}))\.mixins\.json/, "\$1_${targetLoader}.mixins.json"]
+            rename(*mixins_json_pair)
+
+            def excludedExtensions = ['class', 'png'].toSet()
+
+            def lineReplacer = { String line ->
+                var process_line = line
+                if (process_line.find(mod_package_pair[0]))
+                    process_line = process_line.replaceAll(mod_package_pair[0], mod_package_pair[1])
+                if (process_line.find(mixins_json_pair[0]))
+                    process_line = process_line.replaceAll(mixins_json_pair[0], mixins_json_pair[1])
+                process_line
+            }
+            eachFile { FileCopyDetails details ->
+                def filenameSegments = details.name.split(/\./)
+                if (filenameSegments.length > 0 && !excludedExtensions.contains(filenameSegments.last())) {
+                    details.filter lineReplacer
+                }
+            }
+
+            manifest {
+                from {
+                    jarTaskExtraction(targetJar).get().matching { include(('META-INF/MANIFEST.MF')) }.singleFile
+                } {
+                    eachEntry { ManifestMergeDetails details ->
+                        details.value = lineReplacer(details.value)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// =====================
+// Fabric用（relocate）
+// =====================
+
+def fabricLoader = 'fabric'
+def fabricProj = project(':Fabric')
+def fabricJarTaskName = 'remapJar'
+tasks.register('relocateFabric', ShadowJar) {
+    group = 'bundle'
+    with defaultRelocation(fabricLoader, fabricProj, fabricJarTaskName)
+    exclude 'META-INF/mods.toml'
+    exclude 'META-INF/neoforge.mods.toml'
+    filesMatching('*.mixins.json') {
+        def pluginClass = 'com.natamus.collective.fabric.mixin.plugin.FabricMixinConfigPlugin'
+        filter { String line ->
+            def processedLine = line
+            if (processedLine.contains('package')) {
+                processedLine += '\n'
+                processedLine += line.replaceAll('".+"(.*:.*)".+"', "\"plugin\"\$1\"$pluginClass\"")
+            }
+            return processedLine
+        }
+    }
+}
+
+
+// =====================
+// Forge用
+// =====================
+
+def forgeLoader = 'forge'
+def forgeProj = project(':Forge')
+def forgeJarTaskName = 'jar'
+tasks.register('relocateForge', ShadowJar) {
+    group = "bundle"
+    with defaultRelocation(forgeLoader, forgeProj, forgeJarTaskName)
+    exclude 'META-INF/neoforge.mods.toml'
+    filesMatching('*.mixins.json') {
+        def pluginClass = 'com.natamus.collective.forge.mixin.plugin.ForgeMixinConfigPlugin'
+        filter { String line ->
+            def processedLine = line
+            if (processedLine.contains('package')) {
+                processedLine += '\n'
+                processedLine += line.replaceAll('".+"(.*:.*)".+"', "\"plugin\"\$1\"$pluginClass\"")
+            }
+            return processedLine
+        }
+    }
+}
+
+// =====================
+// NeoForge用
+// =====================
+
+def neoForgeLoader = 'neoforge'
+def neoForgeProj = project(':NeoForge')
+def neoForgeJarTaskName = 'jar'
+tasks.register('relocateNeoForge', ShadowJar) {
+    group = "bundle"
+    with defaultRelocation(neoForgeLoader, neoForgeProj, neoForgeJarTaskName)
+    exclude 'META-INF/mods.toml'
+    filesMatching('*.mixins.json') {
+        def pluginClass = 'com.natamus.collective.neoforge.mixin.plugin.NeoForgeMixinConfigPlugin'
+        filter { String line ->
+            def processedLine = line
+            if (processedLine.contains('package')) {
+                processedLine += '\n'
+                processedLine += line.replaceAll('".+"(.*:.*)".+"', "\"plugin\"\$1\"$pluginClass\"")
+            }
+            return processedLine
+        }
+    }
+}
+
+
+// =====================
+// 最終マージ
+// =====================
+
+tasks.register('bundleMod', ShadowJar) {
+    includeEmptyDirs = false
+    group = "bundle"
+    archiveFileName = "${mod_name}-${minecraft_version}-${version}.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    def relocateFabric = tasks.named("relocateFabric")
+    def relocateForge = tasks.named("relocateForge")
+    def relocateNeoForge = tasks.named("relocateNeoForge")
+
+    dependsOn(relocateFabric, relocateForge, relocateNeoForge)
+    from { jarTaskExtraction(relocateFabric) }
+    from { jarTaskExtraction(relocateForge) }
+    from { jarTaskExtraction(relocateNeoForge) }
+
+    def fabricModPair = ["${project.group}.${mod_id}_common_fabric.ModFabric", "${project.group}.${mod_id}.ModFabric"]
+    def forgeModPair = ["${project.group}.${mod_id}_common_forge.ModForge", "${project.group}.${mod_id}.ModForge"]
+    def neoForgeModPair = ["${project.group}.${mod_id}_common_neoforge.ModNeoForge", "${project.group}.${mod_id}.ModNeoForge"]
+    def fabricPair = ["${project.group}.${mod_id}_common_fabric.fabric", "${project.group}.${mod_id}.fabric"]
+    def forgePair = ["${project.group}.${mod_id}_common_forge.forge", "${project.group}.${mod_id}.forge"]
+    def neoForgePair = ["${project.group}.${mod_id}_common_neoforge.neoforge", "${project.group}.${mod_id}.neoforge"]
+
+    relocate(*fabricModPair)
+    relocate(*forgeModPair)
+    relocate(*neoForgeModPair)
+    relocate(*fabricPair)
+    relocate(*forgePair)
+    relocate(*neoForgePair)
+
+    def lineReplacer = { String line ->
+        var processedLine = line
+        for (var pair: [fabricModPair, forgeModPair, neoForgeModPair, fabricPair, forgePair, neoForgePair]) {
+            if (processedLine.find(pair[0]))
+                processedLine = processedLine.replaceAll(*pair)
+        }
+        return processedLine
+    }
+
+    def excludedExtensions = ['class', 'png'].toSet()
+    eachFile { FileCopyDetails details ->
+        def filenameSegments = details.name.split(/\./)
+        if (filenameSegments.length > 0 && !excludedExtensions.contains(filenameSegments.last())) {
+            details.filter lineReplacer
+        }
+    }
+
+    manifest {
+        from {
+            jarTaskExtraction(relocateForge).get().matching { include(('META-INF/MANIFEST.MF')) }.singleFile
+        } {
+            eachEntry { ManifestMergeDetails details ->
+                details.value = lineReplacer(details.value)
+            }
+        }
+    }
+}
