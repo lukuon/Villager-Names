@@ -13,6 +13,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
+import net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
@@ -29,7 +30,9 @@ public class VillagerEvent {
 
 		if (!(entity instanceof Villager)) {
 			boolean goname = false;
-			if (ConfigHandler.nameModdedVillagers) {
+			if (entity instanceof WanderingTrader) {
+				goname = ConfigHandler.nameWanderingTraders;
+			} else if (ConfigHandler.nameModdedVillagers) {
 				if (EntityFunctions.isModdedVillager(entity)) {
 					goname = true;
 				}

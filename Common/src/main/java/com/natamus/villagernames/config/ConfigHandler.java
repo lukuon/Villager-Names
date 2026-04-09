@@ -15,6 +15,7 @@ public class ConfigHandler extends DuskConfig {
 	@Entry public static boolean useDefaultMaleNames = true;
 	@Entry public static boolean useBothCustomAndDefaultNames = false;
 	@Entry public static boolean nameModdedVillagers = true;
+	@Entry public static boolean nameWanderingTraders = true;
 	@Entry public static boolean showProfessionOnTradeScreen = true;
 	@Entry public static boolean switchNameAndProfessionTradeScreen = false;
 	@Entry public static boolean hideMerchantLevelTradeScreen = false;
@@ -35,6 +36,9 @@ public class ConfigHandler extends DuskConfig {
 		));
 		configMetaData.put("nameModdedVillagers", Arrays.asList(
 			"If enabled, also gives modded villagers a name. If you've found a 'villager'-entity that isn't named let me know by opening an issue so I can add it in."
+		));
+		configMetaData.put("nameWanderingTraders", Arrays.asList(
+				"If enabled, also gives wandering traders a name. If you're having problems with Wandering Traders specific functions, try turning this off."
 		));
 		configMetaData.put("showProfessionOnTradeScreen", Arrays.asList(
 			"Whether the profession should be added to the villager's trade screen next to their name."
