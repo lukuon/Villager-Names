@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "villagernames",
-  "version": "8.3",
+  "version": "8.3-local",
 
   "name": "Villager Names",
   "description": "Gives all villagers and villager-like entities their own name.",
